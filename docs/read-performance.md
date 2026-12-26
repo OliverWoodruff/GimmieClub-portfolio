@@ -1,51 +1,67 @@
-# Fast reads without stale rankings
+# Faster course rankings
 
 [Back to README](../README.md)
 
 ## The problem
 
-A course's rank depends on every other course. The score is a weighted average that pulls courses with few reviews towards the overall mean, so one new review can move many of them.
+A course's rank depends on every other course. The score is a weighted average that pulls courses with few reviews towards the overall mean, so one review can move many of them.
 
-The first version calculated the ranking in SQL whenever someone opened a course. It was correct, and with test data for a few courses it was instant.
+Calculating this in SQL each time someone opens a course is correct, and quick with a small amount of data. I measured what happens with a large one.
 
-## Measuring it
+## How it was measured
 
-I loaded a disposable PostgreSQL 17 database with 50,000 courses, 500,000 reviews and conversations of 50,000 messages, then read the query plans. These are laptop measurements with a warm cache. They show what changed, not what a production server would do.
+| | |
+|---|---|
+| **Data** | 50,000 courses, 500,000 reviews, 20,000 golfers, one conversation of 50,000 messages, all generated |
+| **Machine** | One Apple Silicon laptop running PostgreSQL 17 and the application |
+| **Conditions** | Warm database cache, no concurrent load |
+| **SQL time** | PostgreSQL's own execution time, from `EXPLAIN ANALYZE` |
+| **Service time** | Measured inside the running application, database calls included |
 
-| Read | Before | After |
+These are database and service times, not network or full HTTP response times. They compare designs on one machine and are not production figures.
+
+## Rankings
+
+| Reading one course's ranking | Time | Kind |
 |---|---|---|
-| Course page, ranking calculated each time | 411 to 470 ms | 1.2 ms average when cached, 637 ms on a cold load |
-| First page of a 50,000-message conversation | 12.5 ms | 0.02 ms |
-| First page of a 50,000-message Circle | 8.6 ms | 0.02 ms |
+| Before, on every request | 411 to 470 ms | SQL time |
+| After, snapshot in memory (warm) | 1.2 ms average over 200 courses | Service time |
+| After, snapshot missing (cold) | 637 ms | Service time |
 
-## Rankings: one snapshot, retired by commits
+SQL time and service time are different measurements, so I do not quote a ratio between them. The full calculation still runs, but on the first read after a change or after 60 seconds, not on every page.
 
-The server keeps one ranking snapshot in memory and derives course pages and ranking lists from it.
+## How the snapshot stays correct
 
-A plain time limit would leave a golfer wondering where their review went. So each snapshot carries a generation number:
+A time limit alone would leave a golfer wondering where their review went. So each snapshot carries a generation number:
 
 1. Read the current generation, then run the query.
 2. A change to a review, course or club raises the generation when its transaction ends.
-3. A snapshot from an older generation is never served.
+3. A snapshot from an older generation is not used.
 
-The order matters. A load that races a new review either saw it, or carries a number that is already out of date. A transaction that changed reviews itself skips the cache, so it cannot store something uncommitted. When many requests miss together, one loads and the others wait.
+A load that races a new review either saw it or carries an outdated number. A transaction that changed reviews skips the cache. When many requests miss together, one loads and the others wait.
 
-## Conversations: sort by what is indexed
+**The generation belongs to one application instance.** It lives in memory beside the snapshot, and the 60-second limit bounds the age of a snapshot whatever changed the data. That suits a ranking. Permissions are never cached this way.
 
-History was sorted by time and then by sequence number, which no index matched. PostgreSQL read the whole conversation to return thirty messages.
+## Conversations
 
-Messages are numbered under a lock, so the number alone is the true order. Sorting by it uses the existing index backwards. It also fixed a subtle bug: if a server's clock stepped back, messages could appear out of order.
+Sorting history by time and then by sequence number matches no index, so PostgreSQL reads the whole conversation to return thirty messages. The number alone is the true order, and it is indexed.
 
-## What I left alone
+| First page, SQL time | Before | After |
+|---|---|---|
+| Direct conversation, 50,000 messages | 12.5 ms | 0.02 ms |
+| Circle, 50,000 messages | 8.6 ms | 0.02 ms |
 
-Course search takes about 120 ms across 50,000 courses. I tried trigram indexes. Rare terms became nearly instant, common ones took between half and most of the original time, and two-letter searches got slower. With a much smaller catalogue expected at launch, I kept the simple query and wrote down the numbers.
+The figures are for the page query. Each request also runs a count, about 5 ms at that size.
+
+## An index I decided against
+
+Course search takes about 120 ms of SQL time across 50,000 courses. I tried trigram indexes: rare terms became nearly instant, common ones took between half and most of the original time, and two-letter searches got slower. The gain was too uneven to justify the extra indexes, so I kept the simple query.
 
 ## Tests
 
-The cached ranking is compared with the original SQL as an oracle. Race tests load the cache while a review commits, and they fail if invalidation is turned off.
+The cached ranking is compared with the original SQL. Race tests load the cache while a review commits, and tests fail when invalidation is turned off.
 
 ## Tradeoffs
 
-- The cache lives in each server's memory. With several servers, another server's change can take up to 60 seconds to appear.
-- The first request after a change pays for a full load.
-- Page totals are still counted on every request, about 5 ms in the largest conversation.
+- The first request after a change waits for a full load. In return, a golfer who posts a review sees it counted.
+- Refreshing in the background would hide that wait, at the price of showing slightly old rankings.

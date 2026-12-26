@@ -4,24 +4,24 @@
 
 ## The problem
 
-Golf courses have poor reception. A golfer taps **Post round**, the server creates it, and the reply never arrives. The app sees a timeout. Did it work?
+Reception on a golf course can be poor. A golfer taps **Post round**, the server creates it, and the reply never arrives. The app sees a timeout. Did it work?
 
-If the app says "failed", the golfer tries again and posts a second round. If it says "done", it may be lying.
+If the app says "failed", the golfer posts a second round. If it says "done", it may be wrong.
 
 ## Why the obvious approaches fail
 
 - **Disabling the button** stops double taps, not a retry after a timeout.
-- **Retrying automatically** is exactly how duplicates are made.
+- **Retrying without a marker** is how duplicates are made.
 - **Rejecting similar requests** guesses. Two rounds at one course on one morning can both be real.
 
-## The approach
+## Creating things: a key
 
-**Creating a round, a Circle or a message carries a key** chosen by the app when the golfer first submits. The server stores it with what it created.
+Rounds, Circles and messages are created with a random key, chosen by the app. The server saves it on the row it creates, unique for that golfer.
 
 | The server receives | It answers |
 |---|---|
 | A new key | Creates it |
-| The same key, same details | The original, with nothing sent or notified twice |
+| The same key, same details | The original, without notifying anyone again |
 | The same key, different details | A conflict, so an edited retry never silently becomes a second round |
 
 ```mermaid
@@ -31,31 +31,34 @@ sequenceDiagram
     G->>S: post round, key K
     S->>S: create round, store K
     S--xG: reply lost
-    Note over G: "It may have gone through.<br/>Trying again is safe."
+    Note over G: "It may still have gone through.<br/>Try again."
     G->>S: post round, key K
     S-->>G: the original round
 ```
 
-The app keeps the key until it gets a clear yes or no, even if the golfer edits the form in between.
+After an unclear answer the form keeps its key, even if the golfer edits it. Permissions are checked on the repeat too, so a send that is no longer allowed is refused.
 
-**Actions with a visible effect need no key.** After an unclear join, leave or accept, the app reads the round back. If the golfer is in it, that is success.
+If two copies arrive together, a lock or a unique index lets one insert win. The other rolls back, tries once more and finds the winner's row.
 
-**The wording follows the evidence.** "Couldn't post your round" appears only when the server said no. With no answer, the app says it may have gone through and that trying again is safe.
+## Changing things: look before deciding
 
-## Two copies at once
+Joining, leaving and accepting have no key. They are limited by the data itself: a golfer has one seat in a round, whatever is sent. The missing piece is knowing what happened. After an unclear answer the app reads the round, and if the golfer is in it, reports success.
 
-The key is looked up under a lock the write already takes, or protected by a unique index where there is none. If two copies race, one insert fails, its whole transaction rolls back, and one retry finds the winner's row.
+This does not replace keys. Reading back works when the result is easy to recognize. It cannot tell one new message from another with the same text.
 
-This gives one stored result for one key. It is not a promise about the network: a request may still arrive several times.
+## What a key guarantees
+
+- A request may arrive more than once. For a given key, one row is stored. That is idempotent handling, not exactly-once execution.
+- On the server, a key lasts as long as its row.
+- The app keeps the key in memory, so it covers retries within one session of the app.
+- Other operations rely on constraints, such as one review for each golfer and course.
+
+## Wording
+
+"Couldn't post your round" appears only when the server said no. With no answer, the app says it may have gone through.
 
 ## Tests
 
-- Eight parallel copies of one request leave one row, for messages, rounds, Circles and planned rounds.
-- A retry sent while the first request is still held on a lock creates one round.
-- On the app side, tests cover lost replies, timeouts, edited retries and a double tap.
-
-## Tradeoffs
-
-- The key lives as long as the form. If the golfer closes the app after a lost reply and posts again, that is a new round.
-- Older or simpler operations rely on a unique constraint instead, such as one review for each golfer and course.
-- Being honest about uncertainty makes the text longer than "Something went wrong".
+- Eight parallel copies of one keyed request leave one row, for messages, rounds, Circles and planned rounds.
+- A retry sent while the first request is still waiting on a lock creates one round.
+- App tests cover lost replies, timeouts, edited retries and double taps.

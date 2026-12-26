@@ -6,9 +6,11 @@ GimmieClub is one React Native app, one Spring Boot application and one PostgreS
 
 ## Why one application and one database
 
-Joining a round can fill a seat, use up an invitation, open a group chat, add a line to it and check a club membership. Either all of it happens or none of it does. In one database that is a transaction. Split across services, it would need compensation logic for every step.
+Joining a round can fill a seat, use up an invitation, open a group chat, add a line to it and check a club membership. In one database, those changes commit together or not at all. Split across services, each step would need its own way to be undone.
 
-The cost is that boundaries depend on discipline. Code is grouped by domain, each rule lives in one service, and tests check the rules that cross domains.
+The transaction covers GimmieClub's own records. Live events and push notifications happen after it, and can fail separately.
+
+The tradeoff is that domain boundaries are kept in code, not by a network. Code is grouped by domain, and tests check the rules that cross domains.
 
 ## The mobile app
 
@@ -16,61 +18,55 @@ The cost is that boundaries depend on discipline. Code is grouped by domain, eac
 flowchart TB
     gate["App gate<br/>signed out · finishing setup · ready"] --> nav["Navigation<br/>tabs, sheets and pages"]
     nav --> screens["Screens and components"]
-    screens --> hooks["Hooks<br/>one per workflow"]
+    screens --> hooks["Hooks<br/>data and actions"]
     hooks --> cache["Server state cache"]
-    cache <--> client["API client<br/>timeouts, token refresh"]
-    socket["Realtime client<br/>one socket per session"] --> cache
+    cache <--> client["API client<br/>timeouts, error handling"]
+    socket["Realtime client<br/>one socket for the signed-in golfer"] --> cache
     push["Push taps"] --> nav
     classDef b fill:#244B3A,stroke:#1F3D2B,color:#F4F1E9
     class gate,nav,screens,hooks,cache,client,socket,push b
 ```
 
-- **The gate comes before navigation.** Setup is not a screen in the history, so nobody can swipe back into it, and Home never flashes before the account is known.
-- **The server owns the data.** TanStack Query caches it, and realtime events update that cache. Drafts and unsent messages are the main exceptions.
-- **Sheets are routes.** A round or a request opens over the screen you came from, and a notification can open the same route directly.
-- **Changing account clears everything.** Cached data, the socket, drafts and unsent messages go before the next account is shown.
+- **The gate comes before navigation.** Setup is not a screen in the history, so nobody can swipe back into it.
+- **The server owns the data.** TanStack Query caches it, and realtime events update or refresh that cache. Drafts and unsent messages are the main exceptions.
+- **Sheets are routes.** A round or a request opens over the screen you came from, and a notification can open the same route.
+- **State belongs to an account.** It is cleared when the signed-in golfer changes.
 - **Tee times use the course's clock.** 8:10 in California reads 8:10 on a phone in Montréal.
 
 ## The backend
 
 ```mermaid
 flowchart LR
-    req["Request"] --> sec["Authentication<br/>rate limits, size limits"]
+    req["Request"] --> sec["Session check<br/>rate limits, size limits"]
     sec --> ctl["Controllers<br/>validation"]
     ctl --> svc["Services<br/>authorization, locks, rules"]
     svc --> db[("PostgreSQL")]
     svc -->|"after commit"| ev["Realtime events"]
-    svc -->|"after commit,<br/>separate workers"| ext["Push · email"]
-    sweep["Scheduled sweeps"] --> svc
+    svc -->|"after commit,<br/>separate workers"| ext["Push provider"]
+    sweep["Scheduled jobs"] --> svc
     classDef b fill:#244B3A,stroke:#1F3D2B,color:#F4F1E9
     classDef s fill:#F4F1E9,stroke:#244B3A,color:#1F3D2B
     class req,sec,ctl,svc,ev,sweep b
     class db,ext s
 ```
 
-- Authorization runs inside the service, under the same lock as the change. It is not left to the screen that hid a button.
-- Something you may not see gives the same answer as something that does not exist.
-- Nothing is announced before the transaction that caused it has committed.
+- Services decide what a golfer may do. When the answer could change mid-request, they check under the same lock as the change.
+- Live events and pushes are sent after the commit, so nobody hears about a change that was rolled back.
 
-## Authentication
+## Authorization
 
 ```mermaid
 flowchart LR
-    pw["Email and password"] --> id["Resolve who this is"]
-    ext["External identity<br/>(framework only)"] -.-> id
-    id --> gate["Account checks<br/>verified, active"]
-    gate --> ses["Issue session"]
-    ses --> at["Short-lived access token"]
-    ses --> rt["Refresh token,<br/>replaced on every use"]
+    link["Signed-in golfer<br/>current status and role"] --> az["Authorization<br/>what may they do?"]
+    az --> r["Round roles"]
+    az --> m["Club memberships"]
+    az --> c["Connections and blocks"]
+    az --> v["Conversations"]
     classDef b fill:#244B3A,stroke:#1F3D2B,color:#F4F1E9
-    class pw,ext,id,gate,ses,at,rt b
+    class link,az,r,m,c,v b
 ```
 
-Proving who you are is separate from issuing a session, so another sign-in method can be added without touching the rest. Only email and password is live.
-
-- Reusing a refresh token that was already replaced is treated as theft, and ends the golfer's sessions.
-- Registration and password reset give the same answer whether or not an address has an account.
-- Closing an account, suspending it or resetting its password also closes its live connections.
+Features work with GimmieClub's own golfer identifier and check permissions against current relationships. The rules are covered in **[Authorization](authorization.md)**.
 
 ## Clubs, memberships and courses
 
@@ -81,19 +77,17 @@ erDiagram
     GOLFER ||--o{ MEMBERSHIP : holds
     CLUB ||--o{ MEMBERSHIP : has
     CLUB ||--|{ COURSE : owns
-    COURSE ||--o{ ROUND : hosts
+    COURSE ||--o{ ROUND : "is played in"
     GOLFER ||--o{ ROUND : "hosts or joins"
     ROUND ||--o| CHAT : has
 ```
 
-A membership belongs to the club and covers its courses, with exceptions for restricted ones. "Is this golfer a member here?" is answered by one database view, so no check can forget an exception.
+A membership belongs to the club and covers its courses, with exceptions for restricted ones. One database view works out where a golfer is a member.
 
 ## Schema changes
 
-The schema is defined by 53 versioned migrations at the documented revision. The application refuses to start if its model and the schema disagree. Certification tests build the schema from nothing, and upgrade databases that already hold data, including rows that broke rules added later.
+The documented revision has 53 versioned migrations. At start-up, the application checks that the tables and columns it expects exist, and stops if they do not. Tests build the schema from nothing, and upgrade databases that already hold data.
 
-## Current limits
+## Shape of the system
 
-- Rate limits and the ranking cache live in each server's memory, so several servers would each keep their own.
-- The realtime channel has no replay. The app reads state again after reconnecting.
-- GimmieClub has not run under production traffic. The design is tested, not proven by use.
+The design is a single application instance. Rate limits, live connections and the ranking snapshot are held in its memory, which keeps the system small, and PostgreSQL holds the lasting state of rounds, requests and conversations. After a reconnect the app reads current state over HTTP.
