@@ -4,15 +4,19 @@
 
 # GimmieClub
 
-**GimmieClub is a mobile social platform for golfers.** They discover, review and rank courses, organize rounds with friends or new people, plan in group chats, and ask verified members of private clubs to host them. I am its **Founder and Developer**.
+**Golf is better together.**
+
+GimmieClub is a social golf platform designed to help golfers connect, organize rounds and discover new places to play.
+
+Whether you're looking for a playing partner near home, travelling somewhere new, hoping to experience a private course or simply trying to fill an empty spot in your foursome, GimmieClub brings golfers together through their shared passion for the game.
+
+Golfers can discover nearby players through open rounds, connect with private club members, organize games with friends and explore courses through community-driven reviews and rankings.
+
+By combining social connections, round organization, course discovery and messaging in one application, GimmieClub makes it easier to meet people, experience new courses and play more golf.
+
+I am its **Founder and Developer**.
 
 [Features](docs/features.md) · [Gallery](docs/gallery.md) · [Architecture](docs/architecture.md) · [Case studies](#engineering-case-studies) · [Testing](docs/testing-and-reliability.md)
-
-| | |
-|---|---|
-| **App** | React Native, Expo, TypeScript |
-| **Backend** | Java 21, Spring Boot, PostgreSQL, WebSocket |
-| **Hard parts** | Last-spot races, private club permissions, chat access, safe retries on poor connections |
 
 <table>
 <tr>
@@ -23,7 +27,37 @@
 
 <sub>All app images are the real app running in an iPhone 17 Pro simulator. The golfers, courses, clubs, reviews and messages are fictional.</sub>
 
+## Why GimmieClub Exists
+
+Golf is an inherently social sport, yet finding people to play with is often unnecessarily difficult.
+
+Private golf courses are particularly difficult to access without personal connections. Even golfers who travel frequently or have a strong interest in experiencing different courses may have no way to connect with members willing to host them.
+
+Public-course golfers face similar challenges. Finding playing partners in a new city, meeting golfers in your local area or replacing someone who cancels at the last minute often depends on existing friendships, scattered group chats and individual messages.
+
+Even organizing a casual round with friends can involve repeatedly messaging people to find out who's available.
+
+As a competitive golfer who has played and travelled internationally, I wanted to build a platform that makes these connections easier.
+
+GimmieClub brings golfers into one connected community where they can discover playing partners, organize rounds, share opportunities and build relationships both locally and while travelling.
+
+The goal is simple: make it easier for golfers to connect, discover new experiences and spend more time playing the game they love.
+
+| Problem | GimmieClub's solution |
+|---|---|
+| **Limited access to private courses** | Connect with club members and discover hosted playing opportunities. Hosting is always the member's choice. |
+| **Travelling without local golfing connections** | Discover open rounds, and the golfers in them, in new locations. |
+| **Finding regular playing partners** | Meet golfers in your local community. |
+| **Last-minute cancellations** | Open available spots to other golfers. |
+| **Inefficient round organization** | Invite friends and golfers through a centralized round rather than messaging everyone individually. |
+
 ## Engineering highlights
+
+| | |
+|---|---|
+| **App** | React Native, Expo, TypeScript |
+| **Backend** | Java 21, Spring Boot, PostgreSQL, WebSocket |
+| **Hard parts** | Last-spot races, private club permissions, chat access, safe retries on poor connections |
 
 - **One seat, one golfer.** Joins, approvals and invitations lock the round and check capacity again before adding anyone. PostgreSQL tests race them against cancellations, blocks and suspensions. [Case study](docs/round-concurrency.md)
 - **Permission to play is not membership.** A club member who agrees to host opens nothing. The guest gets one seat in one round, after confirming the exact terms they read. [Case study](docs/private-course-access.md)
@@ -36,11 +70,11 @@
 | Area | Included |
 |---|---|
 | **Rounds** | Public or friends-only rounds, instant joining or approval, invitations, guests, handicap preferences, estimated cost |
+| **People** | Connections, invite links and QR codes, profile visibility, blocking, reporting |
 | **Private clubs** | Reviewed memberships, hosting requests, private conversations, terms to confirm, rules for late cancellation |
 | **Courses** | Map and list, filters, reviews with separate ratings, community rankings |
 | **Messaging** | Direct messages, round group chats, private host threads, Circles for regular groups |
 | **Notifications** | One list for requests, invitations and changes, live updates while connected, taps that open the right screen |
-| **People** | Connections, invite links and QR codes, profile visibility, blocking, reporting |
 | **Golf Passport** | Courses and countries played, want-to-play list, a personal ranking |
 
 GimmieClub coordinates the golfers. Tee times and payments stay with the course or club. The full list is in **[docs/features.md](docs/features.md)**.

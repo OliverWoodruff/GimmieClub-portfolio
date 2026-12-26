@@ -2,15 +2,7 @@
 
 [Back to README](../README.md)
 
-What golfers can do in GimmieClub.
-
-## Courses
-
-- **Map and list.** Pan and zoom a clustered map, open a preview card, or switch to a searchable list.
-- **Filters.** Public or private, top 100 in the country, clubs that take guest requests, played, and want to play.
-- **Course pages.** Overview, reviews, and information such as designer, holes, description and directions.
-- **Reviews.** Design and conditions are required. Greens, pace of play, facilities and service are optional. The overall rating is calculated, never typed in.
-- **Community rankings.** A weighted score pulls courses with few reviews towards the average. A course needs five reviews to be ranked.
+GimmieClub is a social golf platform: it helps golfers find each other, organize rounds and play together. This page lists what they can do in the app.
 
 ## Rounds
 
@@ -19,6 +11,14 @@ What golfers can do in GimmieClub.
 - **Manage.** Edit, invite connections, accept or decline requests, remove a golfer, cancel.
 - **My Rounds.** Invitations, answers owed, upcoming, being arranged, and history.
 - **Cost is information only.** Golfers see the estimated green fee. The tee time and payment stay with the course.
+
+## People, privacy and safety
+
+- Connections by request, invite link or QR code. There is no public directory of golfers.
+- Profiles visible to everyone, connections only, or private.
+- Block, mute and report, with moderation tools for administrators.
+- Account deletion in the app.
+- What each golfer may see and do is described in [Authorization](authorization.md).
 
 ## Private clubs
 
@@ -37,13 +37,13 @@ What golfers can do in GimmieClub.
 - **Circles.** Invite-only groups that can plan a round together.
 - **Inbox and notifications.** One list for all of it, live updates while connected, unread counts, and taps that open the right screen. Round chat pushes never include the message or name a private club.
 
-## People, privacy and safety
+## Courses
 
-- Connections by request, invite link or QR code. There is no public directory of golfers.
-- Profiles visible to everyone, connections only, or private.
-- Block, mute and report, with moderation tools for administrators.
-- Account deletion in the app.
-- What each golfer may see and do is described in [Authorization](authorization.md).
+- **Map and list.** Pan and zoom a clustered map, open a preview card, or switch to a searchable list.
+- **Filters.** Public or private, top 100 in the country, clubs that take guest requests, played, and want to play.
+- **Course pages.** Overview, reviews, and information such as designer, holes, description and directions.
+- **Reviews.** Design and conditions are required. Greens, pace of play, facilities and service are optional. The overall rating is calculated, never typed in.
+- **Community rankings.** A weighted score pulls courses with few reviews towards the average. A course needs five reviews to be ranked.
 
 ## Golf Passport
 
